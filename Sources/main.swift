@@ -25,6 +25,9 @@ struct Config {
     var imagePath: String?
     var background = "#000000"
     var accent = "#e6e6e6"
+    var verifyColor: String?      // ring while checking the password
+    var wrongColor: String?       // wrong password
+    var warnColor: String?        // cooldown, erase, Caps Lock
     var label = ""                // "$USER" expands to the login name
     var font = "Menlo"
     var hybridMinutes = 30.0      // hand off to the native lock after N minutes (0 = never)
@@ -60,6 +63,9 @@ func applyOption(_ key: String, _ value: String, to c: inout Config) {
     case "image": c.imagePath = expandPath(value); c.style = "image"
     case "background", "color": c.background = value
     case "accent": c.accent = value
+    case "verify_color": c.verifyColor = value
+    case "wrong_color": c.wrongColor = value
+    case "warn_color": c.warnColor = value
     case "label": c.label = value
     case "font": c.font = value
     case "hybrid_minutes": c.hybridMinutes = Double(value) ?? c.hybridMinutes
@@ -166,9 +172,10 @@ func color(hex: String, fallback: NSColor) -> NSColor {
 struct Theme {
     var accent = NSColor.white
     var background = NSColor.black
-    let verify = NSColor(srgbRed: 0.35, green: 0.75, blue: 1, alpha: 1)
-    let wrong = NSColor(srgbRed: 1, green: 0.33, blue: 0.38, alpha: 1)
-    let warn = NSColor(srgbRed: 1, green: 0.62, blue: 0.25, alpha: 1)
+    var verify = NSColor(srgbRed: 0.35, green: 0.75, blue: 1, alpha: 1)
+    var wrong = NSColor(srgbRed: 1, green: 0.33, blue: 0.38, alpha: 1)
+    var warn = NSColor(srgbRed: 1, green: 0.62, blue: 0.25, alpha: 1)
+    var customVerify = false, customWrong = false
     var font = "Menlo"
     var minimal = true
     var gifCenter = false
@@ -529,8 +536,10 @@ final class LockView: NSView {
         let (c, r) = ringGeometry(defaultRadius: 90)
         let lw: CGFloat = 10
         let bad = state == .wrong || state == .cooldown
-        let inner = state == .verify ? rgb(0, 114, 255, 0.75) : bad ? rgb(250, 0, 0, 0.75) : rgb(0, 0, 0, 0.75)
-        let ring = state == .verify ? rgb(51, 0, 250) : bad ? rgb(125, 51, 0) : rgb(51, 125, 0)
+        var inner = state == .verify ? rgb(0, 114, 255, 0.75) : bad ? rgb(250, 0, 0, 0.75) : rgb(0, 0, 0, 0.75)
+        var ring = state == .verify ? rgb(51, 0, 250) : bad ? rgb(125, 51, 0) : rgb(51, 125, 0)
+        if state == .verify && theme.customVerify { ring = theme.verify.cgColor; inner = theme.verify.withAlphaComponent(0.6).cgColor }
+        if bad && theme.customWrong { ring = theme.wrong.cgColor; inner = theme.wrong.withAlphaComponent(0.6).cgColor }
         let circle = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
 
         if !centered { ctx.setFillColor(inner); ctx.fillEllipse(in: circle) }
@@ -1056,6 +1065,9 @@ if cfg.guardMode { runGuard() }
 theme.accent = color(hex: cfg.accent, fallback: .white)
 theme.background = color(hex: cfg.background, fallback: .black)
 theme.font = cfg.font
+if let v = cfg.verifyColor { theme.verify = color(hex: v, fallback: theme.verify); theme.customVerify = true }
+if let v = cfg.wrongColor { theme.wrong = color(hex: v, fallback: theme.wrong); theme.customWrong = true }
+if let v = cfg.warnColor { theme.warn = color(hex: v, fallback: theme.warn) }
 theme.minimal = cfg.ui != "clock"
 theme.gifCenter = cfg.gifLayout == "center"
 if let b = theme.background.usingColorSpace(.sRGB) {

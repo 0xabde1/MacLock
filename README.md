@@ -160,6 +160,9 @@ label = $USER
 | `gif_layout` | `banner` | `banner`: GIF in the upper half, ring below · `center`: GIF in the middle with the ring around it, clock at the top, Touch ID at the bottom |
 | `background` | `#000000` | background color (indicator text turns black on light colors) |
 | `accent` | `#e6e6e6` | ring and text color (`ui = clock`) |
+| `verify_color` | blue | ring while the password is checked |
+| `wrong_color` | red | ring and text on a wrong password |
+| `warn_color` | orange | cooldown, backspace highlight, Caps Lock |
 | `label` | *(none)* | text under the ring; `$USER` for your login name (`ui = clock`) |
 | `font` | `Menlo` | any installed font (`ui = clock`) |
 | `touch_id` | `true` | unlock with Touch ID as well |
