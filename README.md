@@ -13,6 +13,8 @@ A themeable screen locker with Touch ID. Your apps keep running behind it, and i
 ![Touch ID](docs/badges/touchid.svg)
 ![License MIT](docs/badges/license.svg)
 
+<a href="https://github.com/0xabde1/MacLock/releases/latest/download/MacLock.zip"><b>⬇ Download MacLock</b></a> · macOS 14+ · universal
+
 <img src="docs/demo-black.gif" width="640" alt="MacLock: the classic i3lock indicator while typing, verifying, wrong password">
 
 </div>
@@ -38,7 +40,24 @@ MacLock is a real locker:
 | Touch ID | ✓ | rarely | **✓** |
 | Safe if the app crashes | n/a | ✗ (unlocked) | **✓ (native lock)** |
 
-## Quick start
+## Download
+
+1. Download **[MacLock.zip](https://github.com/0xabde1/MacLock/releases/latest/download/MacLock.zip)** from the [latest release](https://github.com/0xabde1/MacLock/releases/latest) and unzip it.
+2. Move `MacLock.app` to `/Applications` or `~/Applications`.
+3. MacLock isn't notarized by Apple, so macOS blocks the first launch. Allow it once:
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/MacLock.app
+   ```
+   (or right-click the app → **Open** → **Open**).
+4. Grant permissions and lock:
+   ```sh
+   open -a MacLock --args --setup   # grant Accessibility when asked
+   open -a MacLock                  # lock 🔒
+   ```
+
+Optional command-line shortcut: `ln -s /Applications/MacLock.app/Contents/MacOS/maclock /usr/local/bin/maclock`.
+
+## Build from source
 
 ```sh
 git clone https://github.com/0xabde1/MacLock && cd MacLock
