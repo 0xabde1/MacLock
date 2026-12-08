@@ -157,6 +157,7 @@ label = $USER
 | `style` | `color` | `color` · `blur` · `pixel` · `image` · `gif` · `gradient` |
 | `image` | – | image path (sets `style = image`) |
 | `gif` | – | GIF path (sets `style = gif`) |
+| `gif_layout` | `banner` | `banner`: GIF in the upper half, ring below · `center`: GIF in the middle with the ring around it, clock at the top, Touch ID at the bottom |
 | `background` | `#000000` | background color (indicator text turns black on light colors) |
 | `accent` | `#e6e6e6` | ring and text color (`ui = clock`) |
 | `label` | *(none)* | text under the ring; `$USER` for your login name (`ui = clock`) |
@@ -172,7 +173,7 @@ label = $USER
 
 | Flag | |
 |---|---|
-| `--ui`, `--style`, `--image`, `--gif`, `--color`, `--accent`, `--label`, `--hybrid-minutes` | same as the config keys |
+| `--ui`, `--style`, `--image`, `--gif`, `--gif-layout`, `--color`, `--accent`, `--label`, `--hybrid-minutes` | same as the config keys |
 | `--no-touch-id` | password only |
 | `--config FILE` | use another config file |
 | `--setup` | request permissions |

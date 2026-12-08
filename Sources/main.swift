@@ -21,6 +21,7 @@ struct Config {
     var ui = "minimal"            // minimal (i3lock look) | clock
     var style = "color"           // color | blur | pixel | image | gif | gradient
     var gifPath: String?
+    var gifLayout = "banner"      // banner (GIF on top, ring below) | center (ring around the GIF)
     var imagePath: String?
     var background = "#000000"
     var accent = "#e6e6e6"
@@ -55,6 +56,7 @@ func applyOption(_ key: String, _ value: String, to c: inout Config) {
     case "ui": c.ui = value == "clock" ? "clock" : "minimal"
     case "style": c.style = value
     case "gif": c.gifPath = expandPath(value); c.style = "gif"
+    case "gif_layout": c.gifLayout = value == "center" ? "center" : "banner"
     case "image": c.imagePath = expandPath(value); c.style = "image"
     case "background", "color": c.background = value
     case "accent": c.accent = value
@@ -93,6 +95,7 @@ usage: maclock [options]
   --style color|blur|pixel|image|gif|gradient   background (default: color)
   --image FILE        static background image (implies --style image)
   --gif FILE          animated GIF banner (implies --style gif)
+  --gif-layout banner|center   GIF on top with the ring below, or centered inside the ring
   --color HEX         background color (default: #000000)
   --accent HEX        ring / text color
   --label TEXT        text under the ring ("$USER" for the login name)
@@ -122,6 +125,7 @@ func parseArgs() -> Config {
         case "--ui": applyOption("ui", next(a), to: &c)
         case "--style": applyOption("style", next(a), to: &c)
         case "--gif": applyOption("gif", next(a), to: &c)
+        case "--gif-layout": applyOption("gif_layout", next(a), to: &c)
         case "--image": applyOption("image", next(a), to: &c)
         case "--color": applyOption("background", next(a), to: &c)
         case "--accent": applyOption("accent", next(a), to: &c)
@@ -167,6 +171,7 @@ struct Theme {
     let warn = NSColor(srgbRed: 1, green: 0.62, blue: 0.25, alpha: 1)
     var font = "Menlo"
     var minimal = true
+    var gifCenter = false
     var lightBackground = true   // solid light color: black indicator text
 }
 var theme = Theme()
@@ -350,6 +355,12 @@ func loadGif(_ path: String?) -> GifFrames? {
 
 /// Banner in the upper middle, full width (at most 70 % of the height).
 func bannerRect(in b: CGRect, img: CGSize) -> CGRect {
+    if theme.gifCenter {   // centered, half the screen height
+        var s = b.height * 0.5 / img.height
+        if img.width * s > b.width * 0.9 { s = b.width * 0.9 / img.width }
+        let w = img.width * s, h = img.height * s
+        return CGRect(x: b.midX - w / 2, y: b.midY - h / 2, width: w, height: h)
+    }
     var s = b.width / img.width
     if img.height * s > b.height * 0.7 { s = b.height * 0.7 / img.height }
     let w = img.width * s, h = img.height * s
@@ -403,6 +414,7 @@ final class LockView: NSView {
     var shake: CGFloat = 0 { didSet { needsDisplay = true } }
     var label = ""
     var cooldownUntil: Date?
+    var gifSize: CGSize?
     var touchID: TouchIDState = .off { didSet { needsDisplay = true } }
     var inputCount = 0 { didSet { needsDisplay = true } }
 
@@ -411,6 +423,18 @@ final class LockView: NSView {
 
     override var isFlipped: Bool { false }
     override var acceptsFirstResponder: Bool { true }
+
+    var centered: Bool { gifLayout && theme.gifCenter }
+
+    /// Ring center and radius: around the GIF when centered, otherwise the usual spots.
+    func ringGeometry(defaultRadius: CGFloat) -> (CGPoint, CGFloat) {
+        if centered {
+            let size = gifSize ?? background.map { CGSize(width: $0.width, height: $0.height) } ?? CGSize(width: 2, height: 1)
+            let rect = bannerRect(in: bounds, img: size)
+            return (CGPoint(x: bounds.midX + shake, y: bounds.midY), rect.height * 0.57)
+        }
+        return (CGPoint(x: bounds.midX + shake, y: gifLayout ? bounds.midY - bounds.height * 0.27 : bounds.midY), defaultRadius)
+    }
 
     override func draw(_ dirty: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
@@ -429,12 +453,14 @@ final class LockView: NSView {
         guard showRing else { return }
         if theme.minimal { drawMinimal(ctx); return }
 
-        let c = CGPoint(x: bounds.midX + shake, y: gifLayout ? bounds.midY - bounds.height * 0.27 : bounds.midY)
-        let r: CGFloat = gifLayout ? 84 : 104, lw: CGFloat = gifLayout ? 10 : 12
-        let big: CGFloat = gifLayout ? 30 : 38
+        let (c, r) = ringGeometry(defaultRadius: gifLayout ? 84 : 104)
+        let lw: CGFloat = centered ? 10 : gifLayout ? 10 : 12
+        let big: CGFloat = centered ? 46 : gifLayout ? 30 : 38
 
-        ctx.setFillColor(bg.withAlphaComponent(0.82).cgColor)
-        ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+        if !centered {   // centered: the GIF shows through the ring
+            ctx.setFillColor(bg.withAlphaComponent(0.82).cgColor)
+            ctx.fillEllipse(in: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+        }
 
         let ringColor: NSColor = {
             switch state {
@@ -472,11 +498,13 @@ final class LockView: NSView {
             let left = max(0, Int(ceil((cooldownUntil ?? now).timeIntervalSince(now))))
             main = String(format: "%d:%02d", left / 60, left % 60); sub = "too many tries"
         }
-        drawText(main, size: big, bold: true, color: (state == .wrong || state == .cooldown) ? ringColor : accent,
-                 at: CGPoint(x: c.x, y: c.y + 6))
-        drawText(sub, size: 13, bold: false, color: accent.withAlphaComponent(0.7), at: CGPoint(x: c.x, y: c.y - 30))
+        // centered: clock / status at the top of the screen; otherwise inside the ring
+        let top = CGPoint(x: bounds.midX, y: centered ? bounds.maxY - bounds.height * 0.13 : c.y + 6)
+        drawText(main, size: big, bold: true, color: (state == .wrong || state == .cooldown) ? ringColor : accent, at: top)
+        drawText(sub, size: centered ? 15 : 13, bold: false, color: accent.withAlphaComponent(0.7),
+                 at: CGPoint(x: top.x, y: top.y - (centered ? 44 : 36)))
 
-        var y = c.y - r - 40
+        var y = c.y - r - (centered ? 34 : 40)
         if !label.isEmpty {
             drawText(label, size: 15, bold: true, color: accent, at: CGPoint(x: c.x, y: y), pill: true)
             y -= 32
@@ -485,7 +513,9 @@ final class LockView: NSView {
             drawText("CAPS LOCK", size: 12, bold: true, color: theme.warn, at: CGPoint(x: c.x, y: y), pill: true)
             y -= 32
         }
-        if touchID != .off && state != .cooldown && !theme.minimal { drawTouchID(at: CGPoint(x: c.x, y: y - 6)) }
+        if touchID != .off && state != .cooldown && !theme.minimal {
+            drawTouchID(at: centered ? CGPoint(x: bounds.midX, y: bounds.minY + bounds.height * 0.11) : CGPoint(x: c.x, y: y - 6))
+        }
     }
 
     /// Classic i3lock unlock indicator: hidden at rest, shown while typing / verifying / wrong.
@@ -496,14 +526,14 @@ final class LockView: NSView {
         let typing = highlight.map { $0.until > Date() } ?? false
         guard inputCount > 0 || state != .idle || typing else { return }
 
-        let c = CGPoint(x: bounds.midX + shake, y: gifLayout ? bounds.midY - bounds.height * 0.27 : bounds.midY)
-        let r: CGFloat = 90, lw: CGFloat = 10
+        let (c, r) = ringGeometry(defaultRadius: 90)
+        let lw: CGFloat = 10
         let bad = state == .wrong || state == .cooldown
         let inner = state == .verify ? rgb(0, 114, 255, 0.75) : bad ? rgb(250, 0, 0, 0.75) : rgb(0, 0, 0, 0.75)
         let ring = state == .verify ? rgb(51, 0, 250) : bad ? rgb(125, 51, 0) : rgb(51, 125, 0)
         let circle = CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r)
 
-        ctx.setFillColor(inner); ctx.fillEllipse(in: circle)
+        if !centered { ctx.setFillColor(inner); ctx.fillEllipse(in: circle) }
         ctx.setLineWidth(lw); ctx.setStrokeColor(ring); ctx.strokeEllipse(in: circle)
 
         if state == .idle, let h = highlight, h.until > Date() {
@@ -536,7 +566,9 @@ final class LockView: NSView {
         let white: NSColor = theme.lightBackground ? .black : .white
         if let text {
             let str = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 28), .foregroundColor: white])
-            let sz = str.size(); str.draw(at: CGPoint(x: c.x - sz.width / 2, y: c.y - sz.height / 2))
+            let sz = str.size()
+            let ty = centered ? c.y - r - 40 : c.y   // centered: below the ring, the GIF stays visible
+            str.draw(at: CGPoint(x: c.x - sz.width / 2, y: ty - sz.height / 2))
         }
         if capsOn {
             let str = NSAttributedString(string: "Caps Lock", attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: white])
@@ -755,7 +787,7 @@ final class Locker: NSObject {
                 container.layer?.backgroundColor = theme.background.cgColor
                 let f0 = gif.frames[0]
                 container.addSubview(GifView(frame: bannerRect(in: full, img: CGSize(width: f0.width, height: f0.height)), gif: gif))
-                v.transparent = true; v.gifLayout = true
+                v.transparent = true; v.gifLayout = true; v.gifSize = CGSize(width: f0.width, height: f0.height)
                 container.addSubview(v)
                 w.contentView = container
             } else {
@@ -1025,6 +1057,7 @@ theme.accent = color(hex: cfg.accent, fallback: .white)
 theme.background = color(hex: cfg.background, fallback: .black)
 theme.font = cfg.font
 theme.minimal = cfg.ui != "clock"
+theme.gifCenter = cfg.gifLayout == "center"
 if let b = theme.background.usingColorSpace(.sRGB) {
     let luma = 0.2126 * b.redComponent + 0.7152 * b.greenComponent + 0.0722 * b.blueComponent
     // Only a solid color is actually visible behind the ring; images and screenshots get white text.
