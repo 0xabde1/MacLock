@@ -23,6 +23,7 @@ struct Config {
     var gifPath: String?
     var gifLayout = "banner"      // banner (GIF on top, ring below) | center (ring around the GIF)
     var imagePath: String?
+    var gifBackgroundPath: String?   // image drawn behind the GIF (the GIF needs transparency to show it)
     var background = "#000000"
     var accent = "#e6e6e6"
     var verifyColor: String?      // ring while checking the password
@@ -61,6 +62,7 @@ func applyOption(_ key: String, _ value: String, to c: inout Config) {
     case "gif": c.gifPath = expandPath(value); c.style = "gif"
     case "gif_layout": c.gifLayout = value == "center" ? "center" : "banner"
     case "image": c.imagePath = expandPath(value); c.style = "image"
+    case "gif_background": c.gifBackgroundPath = expandPath(value)
     case "background", "color": c.background = value
     case "accent": c.accent = value
     case "verify_color": c.verifyColor = value
@@ -647,6 +649,7 @@ final class Locker: NSObject {
     let guardian = Guardian()
     var clock: Timer?
     var gif: GifFrames?
+    var gifBackground: CGImage?
     var failures = 0
     var siriFrozen = false
     var finishing = false
@@ -723,7 +726,7 @@ final class Locker: NSObject {
         NSApp.activate(ignoringOtherApps: true)
 
         Task { @MainActor in
-            if cfg.style == "gif" { gif = loadGif(cfg.gifPath) }
+            if cfg.style == "gif" { gif = loadGif(cfg.gifPath); gifBackground = loadImage(cfg.gifBackgroundPath) }
             if cfg.style == "blur" || cfg.style == "pixel" { captures = await captureScreens() }
             buildWindows()
             if !cfg.test {
@@ -794,6 +797,14 @@ final class Locker: NSObject {
                 let container = NSView(frame: full)
                 container.wantsLayer = true
                 container.layer?.backgroundColor = theme.background.cgColor
+                if let gifBackground {   // scaled to fill, under the GIF
+                    let back = NSView(frame: full)
+                    back.wantsLayer = true
+                    back.layer?.contentsGravity = .resizeAspectFill
+                    back.layer?.minificationFilter = .trilinear
+                    back.layer?.contents = gifBackground
+                    container.addSubview(back)
+                }
                 let f0 = gif.frames[0]
                 container.addSubview(GifView(frame: bannerRect(in: full, img: CGSize(width: f0.width, height: f0.height)), gif: gif))
                 v.transparent = true; v.gifLayout = true; v.gifSize = CGSize(width: f0.width, height: f0.height)

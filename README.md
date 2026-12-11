@@ -157,6 +157,7 @@ label = $USER
 | `style` | `color` | `color` · `blur` · `pixel` · `image` · `gif` · `gradient` |
 | `image` | – | image path (sets `style = image`) |
 | `gif` | – | GIF path (sets `style = gif`) |
+| `gif_background` | – | image drawn behind the GIF, scaled to fill (use a GIF with a transparent background) |
 | `gif_layout` | `banner` | `banner`: GIF in the upper half, ring below · `center`: GIF in the middle with the ring around it, clock at the top, Touch ID at the bottom |
 | `background` | `#000000` | background color (indicator text turns black on light colors) |
 | `accent` | `#e6e6e6` | ring and text color (`ui = clock`) |
